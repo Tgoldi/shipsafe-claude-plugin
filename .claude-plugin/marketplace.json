@@ -1,0 +1,16 @@
+{
+  "name": "shipsafe",
+  "description": "ShipSafe's own plugin marketplace.",
+  "owner": {
+    "name": "ShipSafe",
+    "email": "support@ship-safe.co",
+    "url": "https://ship-safe.co"
+  },
+  "plugins": [
+    {
+      "name": "shipsafe",
+      "source": "./",
+      "description": "Independent verification for AI-built apps — free local scan in your Claude Code session."
+    }
+  ]
+}

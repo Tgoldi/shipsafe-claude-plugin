@@ -1,0 +1,22 @@
+{
+  "name": "shipsafe",
+  "displayName": "ShipSafe",
+  "version": "0.1.0",
+  "description": "Independent verification for AI-built apps — free local scan in your Claude Code session",
+  "author": {
+    "name": "ShipSafe",
+    "email": "support@ship-safe.co",
+    "url": "https://ship-safe.co"
+  },
+  "homepage": "https://ship-safe.co/docs/mcp",
+  "repository": "https://github.com/Tgoldi/shipsafe-claude-plugin",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "mcp",
+    "vulnerability-scanner",
+    "code-review",
+    "ai-coding",
+    "independent-verification"
+  ]
+}
