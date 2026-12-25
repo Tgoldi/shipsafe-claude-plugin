@@ -2,7 +2,7 @@
   "mcpServers": {
     "shipsafe": {
       "command": "npx",
-      "args": ["-y", "@ship-safe/mcp@0.6.3"]
+      "args": ["-y", "@ship-safe/mcp@0.6.5"]
     }
   }
 }

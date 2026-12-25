@@ -1,7 +1,7 @@
 {
   "name": "shipsafe",
   "displayName": "ShipSafe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Independent verification for AI-built apps — free local scan in your Claude Code session",
   "author": {
     "name": "ShipSafe",

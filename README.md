@@ -4,7 +4,7 @@ Independent verification for code you didn't fully write.
 
 This plugin adds [ShipSafe](https://ship-safe.co)'s scanner to your Claude Code
 session as an MCP server, so your agent can check the code it just wrote —
-in-loop, without leaving the editor. It runs `npx -y @ship-safe/mcp@0.6.3`;
+in-loop, without leaving the editor. It runs `npx -y @ship-safe/mcp@0.6.5`;
 nothing is installed globally, and no secrets are baked into this repository.
 
 ## What it does
@@ -17,20 +17,20 @@ nothing is installed globally, and no secrets are baked into this repository.
 - **AI deep analysis, with a login.** A free ShipSafe account includes one AI
   scan; the monthly plans include more AI scans plus a one-paste fix prompt
   ([pricing](https://ship-safe.co/pricing)) — the one-time Pro Audit plan
-  includes the AI scan but not the fix prompt. The AI pass adds
+  includes one AI scan, run from the web app, but not the fix prompt. The AI
+  pass adds
   reasoning-heavy classes a pattern can't see alone: auth logic, IDOR and
   business-logic bugs, with limited cross-file context. Log in from the
   editor (ask your agent — it calls the `shipsafe_login` tool) or from a
   terminal with `npx @ship-safe/cli login`.
 - **Scanned files aren't kept.** If you ask to save a scan to your dashboard
   (`upload`) or report a false positive, the flagged finding (title, file,
-  line, and a code snippet) is stored in your ShipSafe account. Any secret in
-  what your agent sees is redacted (`[REDACTED]`) locally before it reaches
-  the agent. The stored copy is redacted server-side, on arrival — **in MCP
-  0.6.3 the upload snippet itself still travels over the wire unredacted and
-  is only redacted once the server receives it; the next release (0.6.4, not yet published) redacts it before
-  sending.** Otherwise nothing scanned leaves your machine except what's
-  listed in [What it sends, and where](#what-it-sends-and-where).
+  line, and a code snippet) is stored in your ShipSafe account. Secrets the
+  tool recognizes are redacted (`[REDACTED]`) on your machine, both in what
+  your agent sees and in the finding you save or report, and the server
+  redacts a saved finding again when it arrives. The AI pass sends whole
+  source files as they are. Nothing scanned leaves your machine except
+  what's listed in [What it sends, and where](#what-it-sends-and-where).
 
 ## What it cannot find
 
@@ -39,14 +39,13 @@ app is "secure." Specifically:
 
 - **The free pattern layer is deliberately high-precision, low-recall.** It
   misses a large share of real bugs by design. The AI pass catches more and
-  gives up some precision to do it. Current measured figures, their dates,
-  and every miss: <https://ship-safe.co/benchmark> — check there before
-  trusting an old copy of this file.
+  gives up some precision to do it.
 - **No AI reasoning without a login on a free account** — but on any paid
-  plan, including the one-time Pro Audit, the AI pass runs automatically on
-  every scan (see [What it sends, and where](#what-it-sends-and-where)).
-  Logic bugs, IDOR, and business-logic auth flaws are reasoning classes the
-  pattern layer cannot see by itself.
+  plan, including the one-time Pro Audit, every scan asks for the AI pass
+  automatically, and it runs for as long as the plan has AI scans left (see
+  [What it sends, and where](#what-it-sends-and-where)). Logic bugs, IDOR,
+  and business-logic auth flaws are reasoning classes the pattern layer
+  cannot see by itself.
 - **Live checks reach further than the URL you point them at, once you opt
   in.** By default, the server sends read-only GET requests only to an app
   URL you give it and confirm you own (`shipsafe_dast`, `shipsafe_scan_url`).
@@ -59,12 +58,14 @@ app is "secure." Specifically:
   of those calls (an RPC function the bundle references) is a real POST, not
   a read-only request. See [What it sends, and where](#what-it-sends-and-where)
   for the full list.
-- **A full scan skips every dot-directory** (`.github/`, `.vscode/`, etc.) —
-  name the path directly (e.g. `paths: [".github/workflows/ci.yml"]`) to scan
-  it anyway.
+- **A full scan skips dot-directories** (`.vscode/`, `.storybook/`, etc.),
+  except the workflows, composite actions and `copilot-instructions.md`
+  under `.github/`. Name a path directly (e.g.
+  `paths: [".storybook/main.ts"]`) to scan it anyway.
 - **A file named exactly `.env` or `.env.local` is never read** — it has no
   file extension, so it never matches a supported language.
-- **Files over 1 MB, symlinks, and gitignored files are skipped.**
+- **Files over 1 MB, symlinks, and gitignored files are skipped.** Lockfiles
+  are the exception: they are read up to 5 MB, gitignored or not.
 - **The AI pass sees at most 100 files, 100 KB each, 4 MB total per scan.**
 - **Not a replacement for a professional security audit.**
 
@@ -74,24 +75,36 @@ Setup for other editors: <https://ship-safe.co/docs/mcp>.
 
 The free local scan sends your dependencies' package names and versions to
 `api.osv.dev`, with no login required — that runs on every scan that finds a
-lockfile or a `requirements.txt` with pinned versions. Everything else below
-happens only when you take the specific action described, with one
-exception: the AI pass is automatic on a paid plan, not opt-in. Read that row
-carefully.
+lockfile or a `requirements.txt` with pinned versions. When one of them has a
+known flaw with a CVE number, the scan also looks that number up in two
+public lists (the second row below). Everything else happens only when you
+take the specific action described, with one exception: the AI pass is
+automatic on a paid plan, not opt-in. Read that row carefully.
 
 - **Package names and versions**, read from your lockfiles or a pinned
   `requirements.txt`, go to `api.osv.dev` for the dependency/CVE check, on
   every scan, with no login required.
+- **CVE numbers** of known flaws in your dependencies go to `api.first.org`,
+  which answers how likely each one is to be exploited. In the same step the
+  scan downloads CISA's public list of exploited flaws from `www.cisa.gov`;
+  that request says nothing about your project. Neither needs a login.
 - **Source file contents** go to `ship-safe.co/api/cli/ai-scan` for the AI
-  pass — capped at 100 files, 100 KB each, 4 MB total per scan. On a free
-  account this only happens with `ai: true`. **On any paid plan — including
-  the one-time Pro Audit — it happens automatically on every scan**, unless
-  you pass `ai: false`. `shipsafe_fix_prompt` triggers it too: it runs a full
-  AI scan first, spending one AI-scan credit, before it generates the prompt.
+  pass — capped at 100 files, 100 KB each, 4 MB total per scan. A full scan
+  can also send a short record of each local finding (rule, weakness type,
+  file, line, severity and a hash of its text), so the answer adds only what
+  the local scan missed. On a free account this only happens with `ai: true`.
+  **On any paid plan — including the one-time Pro Audit — it happens
+  automatically on every scan**, unless you pass `ai: false`. Once the plan's
+  AI scans are used up, the files still go out, but only the pattern rules
+  run on them, and the answer says so. An AI scan you bought on its own, the
+  Pro Audit's included, is never spent from here: run it in the web app.
+  `shipsafe_fix_prompt` triggers the AI pass too: it runs a full AI scan
+  first, using one of your plan's AI scans, before it generates the prompt.
 - **Findings** go to `ship-safe.co/api/cli/scan`, only if you ask to save a
   scan to your dashboard (`upload: true`); the stored finding includes a
-  code snippet (up to 10,000 characters), with any secret in it redacted
-  server-side before storage, plus your local project path.
+  code snippet (up to 10,000 characters), with the secrets the tool
+  recognizes redacted before it is sent and again before it is stored, plus
+  your local project path.
 - **A redacted code snippet** goes to `ship-safe.co/api/cli/false-positive`,
   only when `shipsafe_report_false_positive` is called (requires login).
 - **Login** uses the device flow: `ship-safe.co/api/cli/device-code` and
@@ -122,8 +135,8 @@ carefully.
 
 | Tool | What it does | Network |
 |---|---|---|
-| `shipsafe_scan` | Pattern + dependency scan of local source; AI deep scan with login | Free/no login: local + `api.osv.dev` only. Free account: source files → `ship-safe.co/api/cli/ai-scan` only with `ai:true`. **Any paid plan: automatic**, unless `ai:false`. |
-| `shipsafe_fix_prompt` | Generates one paste-ready fix prompt for every finding (needs a login on a monthly plan) | Runs a full AI scan first (source files → `ship-safe.co/api/cli/ai-scan`, spends one AI-scan credit), then redacted findings → `ship-safe.co/api/cli/fix-prompt` |
+| `shipsafe_scan` | Pattern + dependency scan of local source; AI deep scan with login | Free/no login: local + `api.osv.dev`, plus `api.first.org` and `www.cisa.gov` when a dependency has a known CVE. Free account: source files → `ship-safe.co/api/cli/ai-scan` only with `ai:true`. **Any paid plan: automatic**, unless `ai:false`. |
+| `shipsafe_fix_prompt` | Generates one paste-ready fix prompt for every finding (needs a login on a monthly plan) | Runs a full AI scan first (source files → `ship-safe.co/api/cli/ai-scan`, uses one of your plan's AI scans), then redacted findings → `ship-safe.co/api/cli/fix-prompt` |
 | `shipsafe_status` | Shows login state, plan, and AI scan quota | `ship-safe.co/api/cli/profile`, if logged in |
 | `shipsafe_scan_history` | Scans local git history for secrets that were committed and later deleted from HEAD | Local only — reads git history with `git`, never writes or pushes |
 | `shipsafe_dast` | Probes a live app you point it at: security headers, cookie flags, CORS, leaked stack traces | The URL you provide; forced-browsing paths (`/.env`, `/admin`, …) only with the operator's `SHIPSAFE_MCP_ALLOW_ACTIVE_PROBE=true` |
